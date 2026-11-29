@@ -98,6 +98,8 @@ export type JobSummary = JobBase & {
   /** Latest score from the active model, null until scored. */
   score: number | null;
   blocker_count: number | null;
+  /** You've applied (it's on your board past Submit). Relevant leaves these out. */
+  applied: boolean;
 };
 
 export type JobScore = {

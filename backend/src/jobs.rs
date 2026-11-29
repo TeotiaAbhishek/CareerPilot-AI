@@ -42,6 +42,8 @@ pub struct JobSummary {
     pub relevant: Option<bool>,
     /// Your label: apply | maybe | no.
     pub label: Option<String>,
+    /// You've applied: it's on your board past Submit (or you marked it yourself).
+    pub applied: bool,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -145,8 +147,8 @@ pub struct JobPage {
     pub page_size: i64,
 }
 
-/// Adds the joins for the latest score and your label. `s.score`,
-/// `s.blocker_count` and `lb.label` can be used after this.
+/// Adds the joins for the latest score, your label and your board.
+/// `s.score`, `s.blocker_count`, `lb.label` and `tr.stage` can be used after this.
 fn push_from(qb: &mut QueryBuilder<Postgres>, settings: &Settings) {
     qb.push(
         " FROM jobs
@@ -161,7 +163,8 @@ fn push_from(qb: &mut QueryBuilder<Postgres>, settings: &Settings) {
     .push(
         " ORDER BY created_at DESC LIMIT 1
           ) s ON TRUE
-          LEFT JOIN job_labels lb ON lb.job_id = jobs.id",
+          LEFT JOIN job_labels lb ON lb.job_id = jobs.id
+          LEFT JOIN tracker tr ON tr.job_id = jobs.id",
     );
 }
 
@@ -210,6 +213,8 @@ fn push_filters(
             .push(")");
     }
     if p.relevant_only == Some(true) {
+        // Jobs you've already applied to aren't "to do" any more.
+        qb.push(" AND coalesce(tr.stage, 'active') = 'active'");
         qb.push(" AND s.blocker_count = 0 AND s.score >= ")
             .push_bind(settings.relevance_threshold);
     }
@@ -234,6 +239,7 @@ pub async fn list(
         "SELECT id, title, company, location, work_type, salary, short_description,
                 posted_label, listed_at, first_seen_at, apply_type, saved, hidden,
                 viewed_at, scrape_status, s.score, s.blocker_count, lb.label,
+                coalesce(tr.stage, 'active') <> 'active' AS applied,
                 (s.score >= ",
     );
     qb.push_bind(settings.relevance_threshold)
@@ -383,7 +389,8 @@ pub struct Stats {
     pub jobs_saved: i64,
     /// Jobs scored by the active model.
     pub jobs_scored: i64,
-    /// Scored jobs that pass the threshold with no hard blockers.
+    /// Scored jobs that pass the threshold with no hard blockers, and that
+    /// you haven't applied to yet.
     pub jobs_relevant: i64,
 }
 
@@ -403,8 +410,10 @@ pub async fn stats(State(state): State<AppState>) -> AppResult<Json<Stats>> {
             count(*) FILTER (WHERE NOT hidden AND viewed_at IS NULL) AS jobs_unviewed,
             count(*) FILTER (WHERE saved) AS jobs_saved,
             count(l.job_id) FILTER (WHERE NOT hidden) AS jobs_scored,
-            count(*) FILTER (WHERE NOT hidden AND l.score >= $3 AND l.blockers = 0) AS jobs_relevant
-         FROM jobs LEFT JOIN latest l ON l.job_id = jobs.id",
+            count(*) FILTER (WHERE NOT hidden AND l.score >= $3 AND l.blockers = 0
+                               AND coalesce(tr.stage, 'active') = 'active') AS jobs_relevant
+         FROM jobs LEFT JOIN latest l ON l.job_id = jobs.id
+         LEFT JOIN tracker tr ON tr.job_id = jobs.id",
     )
     .bind(&settings.scoring_model)
     .bind(PROMPT_VERSION)

@@ -28,7 +28,7 @@ import {
   rescoreJob,
   setJobLabel,
 } from "@/lib/api";
-import { formatDateTime, timeAgo } from "@/lib/format";
+import { formatDateTime, postedAgo, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { ApplyPanel } from "@/components/applications/apply-panel";
@@ -194,7 +194,7 @@ export function JobDetailView({
           <Meta
             icon={Clock}
             label="Posted"
-            value={current.posted_label ? `Posted ${current.posted_label}` : `Found ${timeAgo(current.first_seen_at)}`}
+            value={current.listed_at || current.posted_label ? `Posted ${postedAgo(current)}` : `Found ${timeAgo(current.first_seen_at)}`}
           />
         </dl>
 

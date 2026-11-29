@@ -348,3 +348,55 @@ async fn labels_and_evals(db: PgPool) {
     let report = get_json(format!("{base}/api/evals")).await;
     assert_eq!(report["labels"]["total"], 2);
 }
+
+#[sqlx::test]
+async fn jobs_you_applied_to_leave_relevant(db: PgPool) {
+    common::insert_job(&db, "1", "Data Analyst", "Full time", 1).await;
+    common::insert_job(&db, "2", "Senior Data Analyst", "Full time", 2).await;
+    let ollama = fake_ollama().await;
+    let (base, scorer) = common::spawn_scoring_app(db, &ollama).await;
+    while scorer.process_next().await.unwrap() != Step::Idle {}
+
+    let page = get_json(format!("{base}/api/jobs?relevant_only=true")).await;
+    assert_eq!(page["total"], 2);
+    assert_eq!(page["items"][0]["applied"], false);
+
+    // You applied to job 1 on the employer's site, outside the app. It isn't
+    // on your board yet, and marking it puts it straight into Submitted.
+    let response = send(
+        reqwest::Method::PUT,
+        format!("{base}/api/tracker/1"),
+        json!({ "stage": "submitted" }),
+    )
+    .await;
+    assert_eq!(response.status(), 200);
+    let card: Value = response.json().await.unwrap();
+    assert_eq!(card["column"], "submitted");
+    assert!(card["applied_at"].is_string());
+
+    // Relevant now only shows what's left to do, and the dashboard agrees.
+    let page = get_json(format!("{base}/api/jobs?relevant_only=true")).await;
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["items"][0]["id"], "2");
+    let stats = get_json(format!("{base}/api/stats")).await;
+    assert_eq!(stats["jobs_relevant"], 1);
+
+    // It's still in the full list, marked as applied.
+    let page = get_json(format!("{base}/api/jobs")).await;
+    let one = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|j| j["id"] == "1")
+        .unwrap();
+    assert_eq!(one["applied"], true);
+
+    // "Not applied" isn't a stage you can pick: Remove from board undoes it.
+    let response = send(
+        reqwest::Method::PUT,
+        format!("{base}/api/tracker/2"),
+        json!({ "stage": "active" }),
+    )
+    .await;
+    assert_eq!(response.status(), 400);
+}
