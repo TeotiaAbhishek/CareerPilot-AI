@@ -15,6 +15,23 @@ export function timeAgo(iso: string | null | undefined, now: Date = new Date()):
   return then.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 }
 
+/**
+ * How old the ad is today. SEEK's label ("3d ago") was true on the day it was
+ * scraped, so count from `listed_at` (scrape time minus that age) instead.
+ * "30+d ago" stays "30+ days ago", growing each day.
+ */
+export function postedAgo(
+  job: { posted_label: string | null; listed_at: string | null; first_seen_at: string },
+  now: Date = new Date(),
+): string {
+  if (!job.listed_at) return job.posted_label ?? timeAgo(job.first_seen_at, now);
+  if (job.posted_label?.includes("+")) {
+    const days = Math.floor((now.getTime() - new Date(job.listed_at).getTime()) / 86_400_000);
+    return `${days}+ days ago`;
+  }
+  return timeAgo(job.listed_at, now);
+}
+
 /** "in 9 h", "in 25 min" for times in the future. */
 export function timeUntil(iso: string | null | undefined, now: Date = new Date()): string {
   if (!iso) return "";

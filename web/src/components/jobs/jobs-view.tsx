@@ -151,7 +151,7 @@ export function JobsView() {
               <EmptyState
                 icon={Sparkles}
                 title="No relevant jobs yet"
-                description="Jobs show up here once your local model scores them at or above your threshold. Switch off “Relevant only” to see every job."
+                description="Jobs show up here once the model scores them at or above your threshold, until you apply. Switch off “Relevant only” to see every job, including the ones you applied to."
               />
             ) : filtered ? (
               <EmptyState

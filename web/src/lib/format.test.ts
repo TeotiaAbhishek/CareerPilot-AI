@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, timeAgo, timeUntil } from "./format";
+import { formatDate, postedAgo, timeAgo, timeUntil } from "./format";
 
 const now = new Date("2026-11-14T12:00:00Z");
 const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -16,6 +16,32 @@ describe("timeAgo", () => {
 
   it("returns empty text for missing dates", () => {
     expect(timeAgo(null, now)).toBe("");
+  });
+});
+
+describe("postedAgo", () => {
+  // Scraped 4 days ago, when SEEK said "3d ago": the ad is 7 days old today.
+  const scraped = now.getTime() - 4 * 86_400_000;
+  const listed = (days: number) => new Date(scraped - days * 86_400_000).toISOString();
+
+  it("counts from when the ad was listed, not what SEEK said on scrape day", () => {
+    expect(postedAgo({ posted_label: "3d ago", listed_at: listed(3), first_seen_at: ago(0) }, now)).toBe("7 days ago");
+    expect(postedAgo({ posted_label: "5h ago", listed_at: ago(5 * 3_600_000), first_seen_at: ago(0) }, now)).toBe(
+      "5 h ago",
+    );
+  });
+
+  it("keeps the + of SEEK's 30+d label", () => {
+    expect(postedAgo({ posted_label: "30+d ago", listed_at: listed(30), first_seen_at: ago(0) }, now)).toBe(
+      "34+ days ago",
+    );
+  });
+
+  it("falls back to the label, then to when it was found", () => {
+    expect(postedAgo({ posted_label: "Featured", listed_at: null, first_seen_at: ago(0) }, now)).toBe("Featured");
+    expect(postedAgo({ posted_label: null, listed_at: null, first_seen_at: ago(2 * 86_400_000) }, now)).toBe(
+      "2 days ago",
+    );
   });
 });
 

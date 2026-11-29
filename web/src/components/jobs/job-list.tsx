@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { JobSummary } from "@/lib/api";
-import { timeAgo } from "@/lib/format";
+import { postedAgo } from "@/lib/format";
 import { LABEL_TONE, LABELS } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 
@@ -85,7 +85,12 @@ export function JobList({
                     {LABELS.find((l) => l.value === job.label)?.text}
                   </Badge>
                 ) : null}
-                <span className="ml-auto">{job.posted_label ?? timeAgo(job.first_seen_at)}</span>
+                {job.applied ? (
+                  <Badge tone="success" className="py-0">
+                    Applied
+                  </Badge>
+                ) : null}
+                <span className="ml-auto">{postedAgo(job)}</span>
               </div>
             </button>
           </li>
